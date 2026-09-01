@@ -13,12 +13,13 @@ Features:
 """
 
 import io
+import logging
 import os
 import pickle
 import sys
 import warnings
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple, Any, List
 
 import numpy as np
 import pandas as pd
@@ -27,6 +28,13 @@ import yaml
 
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).parent))
+
+# Configure logging for debugging and monitoring
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Page Config (MUST be first Streamlit call)
@@ -197,21 +205,31 @@ def load_config():
 
 
 @st.cache_resource(show_spinner="Loading trained models...")
-def load_models_and_fe():
+def load_models_and_fe() -> Tuple[Any, Any]:
     """
-    Try to load pre-trained model artifacts from disk.
+    Load pre-trained model artifacts from disk.
+    
     Expects artifacts produced by train.py:
       - artifacts/models/final_model.pkl  (pickled model)
-    Returns (model, None) or (None, None) if artifacts not found.
+    
+    Returns:
+        Tuple[Any, Any]: (model, feature_engineer) or (None, None) if artifacts not found.
     """
     model_path = os.path.join("artifacts", "models", "final_model.pkl")
     try:
         if os.path.exists(model_path):
+            logger.info(f"Loading model from {model_path}")
             with open(model_path, "rb") as f:
                 model = pickle.load(f)
+            logger.info("Model loaded successfully")
             return model, None
-    except Exception:
-        pass
+        else:
+            logger.warning(f"Model file not found at {model_path}")
+    except pickle.PickleError as e:
+        logger.error(f"Failed to unpickle model: {e}")
+    except Exception as e:
+        logger.error(f"Unexpected error loading model: {e}")
+    
     return None, None
 
 
@@ -228,6 +246,15 @@ def load_risk_scores():
 
 
 def score_probability(prob: float) -> str:
+    """
+    Convert mule probability to risk band category.
+    
+    Args:
+        prob: Mule probability score (0.0 to 1.0)
+        
+    Returns:
+        Risk band string: "Low Risk", "Medium Risk", "High Risk", or "Critical Mule Alert"
+    """
     if prob < 0.30:
         return "Low Risk"
     elif prob < 0.60:
@@ -242,7 +269,15 @@ def score_probability(prob: float) -> str:
 # UI Components
 # ──────────────────────────────────────────────────────────────────────────────
 
-def render_metric_card(label: str, value: str, html: bool = False):
+def render_metric_card(label: str, value: str, html: bool = False) -> None:
+    """
+    Render a styled metric card in the Streamlit UI.
+    
+    Args:
+        label: Label text for the metric
+        value: Metric value to display
+        html: Whether to render as HTML (default: False)
+    """
     st.markdown(f"""
     <div class="metric-card">
         <p class="metric-value">{value}</p>
@@ -252,6 +287,15 @@ def render_metric_card(label: str, value: str, html: bool = False):
 
 
 def render_risk_badge(risk_band: str) -> str:
+    """
+    Generate HTML for a styled risk badge.
+    
+    Args:
+        risk_band: Risk band category
+        
+    Returns:
+        HTML string for the risk badge
+    """
     css = RISK_CSS_CLASSES.get(risk_band, "risk-low")
     return f'<span class="risk-badge {css}">{risk_band}</span>'
 
@@ -745,7 +789,11 @@ def render_sidebar():
 # Main App
 # ──────────────────────────────────────────────────────────────────────────────
 
-def main():
+def main() -> None:
+    """
+    Main entry point for the Streamlit Mule Detection Dashboard.
+    Renders the appropriate page based on sidebar navigation selection.
+    """
     render_header()
     page, selected_bands = render_sidebar()
 
