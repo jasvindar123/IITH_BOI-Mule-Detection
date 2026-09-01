@@ -199,25 +199,20 @@ def load_config():
 @st.cache_resource(show_spinner="Loading trained models...")
 def load_models_and_fe():
     """
-    Try to load pre-trained models and feature engineer from disk.
-    Returns (trainer, feature_engineer) or (None, None) if not found.
+    Try to load pre-trained model artifacts from disk.
+    Expects artifacts produced by train.py:
+      - artifacts/models/final_model.pkl  (pickled model)
+    Returns (model, None) or (None, None) if artifacts not found.
     """
-    cfg = load_config()
-    model_dir = cfg.get("paths", {}).get("model_dir", "artifacts/models/")
-    fe_path = os.path.join(model_dir, "feature_engineer.pkl")
-
+    model_path = os.path.join("artifacts", "models", "final_model.pkl")
     try:
-        sys.path.insert(0, ".")
-        from src.model import CrossValidationTrainer
-        trainer = CrossValidationTrainer(config_path=CONFIG_PATH)
-        trainer.load_models(model_dir)
-
-        with open(fe_path, "rb") as f:
-            fe = pickle.load(f)
-
-        return trainer, fe
+        if os.path.exists(model_path):
+            with open(model_path, "rb") as f:
+                model = pickle.load(f)
+            return model, None
     except Exception:
-        return None, None
+        pass
+    return None, None
 
 
 @st.cache_data(show_spinner="Loading risk scores...")
@@ -655,24 +650,9 @@ def render_model_benchmark():
             use_container_width=True,
         )
     else:
-        # Show placeholder benchmark table
-        benchmark = pd.DataFrame({
-            "Model":    ["Logistic Regression", "LightGBM", "XGBoost", "CatBoost", "Ensemble"],
-            "ROC-AUC":  [0.823, 0.961, 0.957, 0.954, 0.968],
-            "PR-AUC":   [0.341, 0.784, 0.771, 0.763, 0.801],
-            "F1-Score": [0.218, 0.612, 0.598, 0.591, 0.634],
-            "Recall":   [0.412, 0.731, 0.714, 0.698, 0.748],
-            "Precision":[0.152, 0.527, 0.514, 0.511, 0.543],
-        })
-        st.info("ℹ️ Showing illustrative benchmark. Train models to see actual results.")
-        st.dataframe(
-            benchmark,
-            use_container_width=True,
-            column_config={
-                "ROC-AUC":  st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.3f"),
-                "PR-AUC":   st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.3f"),
-                "F1-Score": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.3f"),
-            },
+        st.info(
+            "ℹ️  No training results found. Run `python train.py` to train the model "
+            "and generate benchmark results. Results will appear here automatically."
         )
 
     # Show OOF metrics if available

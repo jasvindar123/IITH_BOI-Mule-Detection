@@ -1,5 +1,10 @@
 # ============================================================
-# Mule Account Detection - Pipeline Configuration
+# Mule Account Detection — Corrected Pipeline Configuration
+# BOI CyberShield 2026 | Problem Statement 2
+#
+# NOTE: train.py is self-contained and does NOT read this file.
+# This config is used by app.py (Streamlit dashboard).
+# All hyperparameters below match the corrected notebook exactly.
 # ============================================================
 
 paths:
@@ -8,11 +13,13 @@ paths:
   model_dir: "artifacts/models/"
   shap_dir: "artifacts/shap/"
   reports_dir: "artifacts/reports/"
+  auc_cache: "train_aucs.csv"
   submission: "artifacts/submission.csv"
 
 target:
   column: "F3924"
 
+# 18 bank-specified golden features confirmed legitimate (max AUC ≈ 0.65)
 key_bank_features:
   - "F115"
   - "F321"
@@ -34,76 +41,97 @@ key_bank_features:
   - "F3894"
 
 preprocessing:
-  variance_threshold: 0.001
-  na_fill_strategy: "median"   # 'median', 'mean', 'zero'
-  drop_duplicate_rows: true
-  downcast_floats: true
-  downcast_ints: true
+  # Threshold computed from training data only (not full dataset)
+  missingness_threshold: 0.80
+  # Constant sentinel fill — NOT median (avoids target leakage)
+  imputation_fill_value: -9999
+  near_constant_threshold: 0.99
+  # Date column format verified from data inspection
+  date_column: "F3888"
+  date_format: "%m-%d-%Y"   # MM-DD-YYYY confirmed (NOT dayfirst=True)
+
+leakage:
+  # MW-AUC scan computed on training data only
+  suspicious_auc_threshold: 0.90
+  auc_cache_file: "train_aucs.csv"
 
 feature_selection:
-  top_n_mi: 200                # Mutual Information top-N
-  top_n_lgbm: 150              # LightGBM importance top-N
-  final_top_n: 120             # Union / intersection final set
-  anomaly_score_contamination: 0.05
+  # SelectKBest fitted INSIDE each CV fold (not global)
+  method: "f_classif"
+  k: 300
 
 cross_validation:
   n_splits: 5
   random_state: 42
   shuffle: true
 
+# Frozen hyperparameters — identical to those used in CV
+# (Error 5 fix: final model uses same hyperparameters as CV)
 models:
   lgbm:
-    n_estimators: 1000
+    objective: "binary"
+    metric: "average_precision"
+    n_estimators: 800
     learning_rate: 0.05
-    num_leaves: 63
-    max_depth: -1
+    num_leaves: 31
+    feature_fraction: 0.3
+    bagging_fraction: 0.8
+    bagging_freq: 5
     min_child_samples: 20
-    subsample: 0.8
-    colsample_bytree: 0.8
-    reg_alpha: 0.1
-    reg_lambda: 0.1
-    class_weight: "balanced"
-    n_jobs: -1
-    random_state: 42
-    early_stopping_rounds: 50
+    lambda_l1: 2.0
+    lambda_l2: 2.0
+    # scale_pos_weight set dynamically from class ratio (~111)
     verbose: -1
-  xgb:
-    n_estimators: 1000
-    learning_rate: 0.05
-    max_depth: 6
-    subsample: 0.8
-    colsample_bytree: 0.8
-    reg_alpha: 0.1
-    reg_lambda: 1.0
-    use_label_encoder: false
-    eval_metric: "aucpr"
     random_state: 42
     n_jobs: -1
     early_stopping_rounds: 50
-  catboost:
-    iterations: 1000
+
+  xgb:
+    objective: "binary:logistic"
+    eval_metric: "aucpr"
+    n_estimators: 800
     learning_rate: 0.05
-    depth: 6
-    l2_leaf_reg: 3
-    random_seed: 42
+    max_depth: 4
+    subsample: 0.8
+    colsample_bytree: 0.3
+    min_child_weight: 10
+    reg_alpha: 2.0
+    reg_lambda: 2.0
+    tree_method: "hist"
+    early_stopping_rounds: 50
+    verbosity: 0
+    random_state: 42
+    n_jobs: -1
+
+  catboost:
+    iterations: 500
+    learning_rate: 0.05
+    depth: 4
+    l2_leaf_reg: 5
+    auto_class_weights: "Balanced"
     eval_metric: "PRAUC"
     early_stopping_rounds: 50
+    use_best_model: true
+    random_seed: 42
     verbose: 0
+
   ensemble:
+    # Ensemble only selected if soft-voting gain > half of fold std
+    method: "evidence_based"
     voting: "soft"
-    weights: [0.4, 0.3, 0.3]   # lgbm, xgb, catboost
 
-smote:
-  enabled: true
-  sampling_strategy: 0.2       # minority:majority ratio after SMOTE
-  k_neighbors: 5
-  random_state: 42
+# Imbalance handling
+imbalance:
+  # Primary strategy: class weighting (scale_pos_weight ≈ 111)
+  # SMOTE tested inside fold but unstable with ~52 training mules
+  strategy: "class_weight"
 
+# Risk scoring (used by app.py — not part of train.py pipeline)
 risk_scoring:
   thresholds:
-    low: 0.30
-    medium: 0.60
-    high: 0.85
+    medium: 0.30
+    high: 0.60
+    critical: 0.85
   labels:
     - "Low Risk"
     - "Medium Risk"
@@ -112,4 +140,4 @@ risk_scoring:
 
 shap:
   max_display: 20
-  background_samples: 100
+  sample_n: 500

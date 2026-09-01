@@ -1,33 +1,30 @@
-# Core
+# Mule Account Detection — Requirements
+# Based on actual imports in BOI_MuleDetection_Corrected.ipynb and train.py
+# Install with: pip install -r requirements.txt
+
+# Core scientific stack
 numpy>=1.24.0
 pandas>=2.0.0
-scikit-learn>=1.3.0
-yaml-loader>=1.1.0
-PyYAML>=6.0
+scipy>=1.11.0
 
-# Gradient Boosting
+# Machine learning
+scikit-learn>=1.3.0
+
+# Gradient boosting models
 lightgbm>=4.0.0
 xgboost>=2.0.0
 catboost>=1.2.0
 
-# Imbalanced Learning
+# Imbalanced learning (optional — SMOTE/undersampling experiments)
 imbalanced-learn>=0.11.0
 
-# Explainability
+# Explainability (optional — SHAP summary plots)
 shap>=0.43.0
 
-# Visualization
+# Visualisation
 matplotlib>=3.7.0
 seaborn>=0.12.0
-plotly>=5.15.0
 
-# Streamlit Dashboard
+# Streamlit dashboard (app.py)
 streamlit>=1.28.0
-streamlit-extras>=0.3.0
-
-# Utilities
-joblib>=1.3.0
-optuna>=3.3.0
-scipy>=1.11.0
-pyarrow>=14.0.0
-tqdm>=4.66.0
+PyYAML>=6.0

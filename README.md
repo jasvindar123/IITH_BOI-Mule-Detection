@@ -1,138 +1,227 @@
 <div align="center">
 
 # 🏦 Mule Account Detection
-### AI/ML-Based Classification of Suspicious Mule Accounts
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)](https://python.org)
+### AI/ML-Based Detection of Financial Mule Accounts
+
+[![Python](https://img.shields.io/badge/Python-3.9%2B-blue?style=for-the-badge&logo=python)](https://python.org)
 [![LightGBM](https://img.shields.io/badge/LightGBM-4.0%2B-orange?style=for-the-badge)](https://lightgbm.readthedocs.io)
 [![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-red?style=for-the-badge)](https://xgboost.readthedocs.io)
+[![CatBoost](https://img.shields.io/badge/CatBoost-1.2%2B-yellow?style=for-the-badge)](https://catboost.ai)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.28%2B-FF4B4B?style=for-the-badge&logo=streamlit)](https://streamlit.io)
-[![SHAP](https://img.shields.io/badge/SHAP-0.43%2B-purple?style=for-the-badge)](https://shap.readthedocs.io)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-**PSB Cybersecurity, Fraud & AI Hackathon 2026**
+**BOI CyberShield 2026 | Problem Statement 2**
 
-*A production-grade end-to-end machine learning system for detecting financial mule accounts using high-dimensional behavioral analytics, ensemble learning, and explainable AI.*
-
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/your-org/mule-account-detection/blob/main/mule_account_detection.ipynb)
+*A methodologically correct machine learning pipeline for flagging potential financial mule accounts for investigator review.*
 
 </div>
 
 ---
 
 ## 📋 Table of Contents
-- [Problem Overview](#-problem-overview)
-- [System Architecture](#-system-architecture)
-- [Key Features & Innovation](#-key-features--innovation)
+
+- [Overview](#-overview)
+- [Key Objective](#-key-objective)
+- [Dataset](#-dataset)
+- [Methodology](#-methodology)
+- [Methodology Corrections](#-methodology-corrections)
+- [Features](#-features)
+- [Models](#-models)
+- [Results](#-results)
+- [Limitations](#-limitations)
 - [Repository Structure](#-repository-structure)
-- [Installation & Setup](#-installation--setup)
-- [Running the Pipeline](#-running-the-pipeline)
+- [Installation](#-installation)
+- [Usage](#-usage)
 - [Streamlit Dashboard](#-streamlit-dashboard)
-- [Model Benchmark Results](#-model-benchmark-results)
-- [Risk Scoring Framework](#-risk-scoring-framework)
-- [Explainability & Bank Auditability](#-explainability--bank-auditability)
-- [Google Colab Guide](#-google-colab-guide)
+- [Disclaimer](#-disclaimer)
 
 ---
 
-## 🎯 Problem Overview
+## 🎯 Overview
 
-Banks face high volumes of **cyber-enabled financial fraud** where **mule accounts** receive, transfer, and conceal illicit funds across banking channels. Traditional rule-based systems fail against evolving real-time fraud patterns.
+Banks face high volumes of cyber-enabled financial fraud where **mule accounts** receive, transfer, and conceal illicit funds across banking channels. This project develops a machine learning pipeline to assign each account a **mule risk score** for prioritised investigator review.
 
-This system delivers an **end-to-end ML pipeline** that:
-- Processes a **high-dimensional dataset** (3,924 features × 9,082 accounts)
-- Handles **extreme class imbalance** (~99:1 legitimate-to-mule ratio)
-- Engineers behaviorally-rich features from 18 key bank-provided indicators
-- Trains an **ensemble of LightGBM + XGBoost + CatBoost** with SMOTE and StratifiedKFold
-- Maps outputs to **4 actionable risk bands** for investigation queues
-- Provides **SHAP-based individual account explanations** for banking compliance
+The pipeline emphasises **methodological correctness** over headline performance numbers. A lower but defensible score is better than a suspiciously high one. Every design decision is documented and auditable.
 
 ---
 
-## 🏗️ System Architecture
+## 🏹 Key Objective
+
+**Binary classification:** Given anonymised account-level features, predict whether an account is a mule (`F3924 = 1`) or legitimate (`F3924 = 0`).
+
+The model outputs a continuous **mule risk probability** that can be thresholded to rank accounts for investigator prioritisation. The threshold controls the precision/recall tradeoff and should be calibrated to operational capacity.
+
+---
+
+## 📦 Dataset
+
+| Property | Value |
+|---|---|
+| Source | Bank of India / Hackathon-provided dataset |
+| Accounts | 9,082 |
+| Features | 3,924 anonymised features (`F1` … `F3924`) |
+| Target column | `F3924` (1 = mule, 0 = legitimate) |
+| Mule accounts | 81 (0.89%) |
+| Imbalance ratio | approximately 1 : 111 |
+| File | `DataSet.csv` (~116 MB, not committed — see [Installation](#-installation)) |
+
+### Feature Types
+
+- **Numeric features** — the vast majority of the 3,924 columns
+- **String/categorical features** — `F2230`, `F3886`, `F3888`, `F3889`, `F3890`, `F3891`, `F3892`, `F3893`
+- **Date feature** — `F3888` (account opening date, confirmed format `MM-DD-YYYY`)
+- **18 bank-specified golden features** — `F115`, `F321`, `F527`, `F531`, `F670`, `F1692`, `F2082`, `F2122`, `F2582`, `F2678`, `F2737`, `F2956`, `F3043`, `F3836`, `F3887`, `F3889`, `F3891`, `F3894`
+
+---
+
+## 🔬 Methodology
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                    MULE DETECTION PIPELINE                       │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                   │
-│  [DataSet.csv] ──► [DataLoader]                                   │
-│       │               ├── Type Downcasting (float64→float32)      │
-│       │               ├── Missing Value Imputation (Median)       │
-│       │               ├── Zero-Variance Feature Removal           │
-│       │               └── Duplicate Row Cleaning                  │
-│       │                                                           │
-│       ▼                                                           │
-│  [FeatureEngineer]                                                │
-│       ├── Variance Thresholding (3,924 → ~2,000 cols)            │
-│       ├── Mutual Information Scoring (top 200)                    │
-│       ├── LightGBM Feature Importance (top 150)                  │
-│       ├── Union → Final Top-120 + Key Bank Features              │
-│       ├── Behavioral Ratio & Interaction Features (18 KBFs)      │
-│       └── Isolation Forest Anomaly Score                         │
-│       │                                                           │
-│       ▼                                                           │
-│  [CrossValidationTrainer] (StratifiedKFold × 5)                  │
-│       ├── SMOTE per fold (20% minority ratio)                     │
-│       ├── LightGBM  ─┐                                           │
-│       ├── XGBoost   ─┤──► Soft-Voting Ensemble                   │
-│       └── CatBoost  ─┘    (weights: 0.4/0.3/0.3)                │
-│       │                                                           │
-│       ▼                                                           │
-│  [RiskScorer]                                                     │
-│       ├── Low Risk       (P < 0.30) ── Monitor                   │
-│       ├── Medium Risk    (P < 0.60) ── Analyst Review            │
-│       ├── High Risk      (P < 0.85) ── Fraud Team Escalation     │
-│       └── Critical Alert (P > 0.85) ── FREEZE + SAR             │
-│       │                                                           │
-│       ▼                                                           │
-│  [ExplainabilityEngine]                                           │
-│       ├── SHAP TreeExplainer                                      │
-│       ├── Individual Account Waterfall Plots                     │
-│       ├── Global Feature Importance                              │
-│       └── Bank Audit Compliance Reports                          │
-│       │                                                           │
-│       ▼                                                           │
-│  [Streamlit Dashboard] ── Bank Officer Interface                 │
-│       ├── Executive Summary & Risk Distribution Charts           │
-│       ├── Real-time Account Lookup with Gauge Meter              │
-│       ├── Batch CSV Upload & Scoring                             │
-│       ├── SHAP Explorer & Audit Reports                          │
-│       └── Model Benchmark Metrics                               │
-└─────────────────────────────────────────────────────────────────┘
+DataSet.csv
+    │
+    ▼
+Stratified 80/20 Train/Test Split  ← test set LOCKED immediately
+    │
+    ▼
+Train-Only Cleaning
+    ├── Drop features with >80% missing (threshold from train only)
+    ├── Drop near-constant features (>99% same value, train only)
+    ├── Drop all-NA columns (train only)
+    └── Drop exact-duplicate columns (train only)
+    │
+    ▼
+Categorical Encoding (fit on train only)
+    ├── Date column F3888 → acct_age_days + acct_open_month
+    └── Remaining strings → ordinal LabelEncoder
+    │
+    ▼
+MW-AUC Leakage Scan (training data only)
+    ├── Compute Mann-Whitney AUC for every feature
+    ├── AUC > 0.90 (not golden) → classified as HIGHLY SUSPICIOUS
+    ├── Config A (Conservative): remove 330 suspicious features
+    └── Config B (Full): keep all features [reported separately]
+    │
+    ▼
+5-Fold Stratified Cross-Validation
+    ├── Constant imputation (fill = −9999, not median)
+    ├── SelectKBest(f_classif, k=300) fitted INSIDE each fold
+    ├── No resampling inside fold: class weighting (scale_pos_weight ≈ 111)
+    └── Models: LightGBM, XGBoost, CatBoost, Logistic Regression
+    │
+    ▼
+Evidence-Based Model Selection
+    └── Ensemble used only if gain > half of fold std dev
+    │
+    ▼
+Threshold Selection (one-time, from combined OOF predictions)
+    └── Threshold frozen — not touched again
+    │
+    ▼
+Final Model (full training set, frozen hyperparameters)
+    │
+    ▼
+One-Time Test Evaluation
 ```
 
 ---
 
-## ✨ Key Features & Innovation
+## 🛠 Methodology Corrections
 
-### 🧬 Behavioral Feature Engineering
-- **18 Key Bank Features** (`F115`, `F321`, `F527`, `F531`, `F670`, `F1692`, `F2082`, `F2122`, `F2582`, `F2678`, `F2737`, `F2956`, `F3043`, `F3836`, `F3887`, `F3889`, `F3891`, `F3894`) are guaranteed in the final model regardless of variance or MI filters
-- **Pairwise ratios, products, and differences** between all key feature pairs → captures mule behavioral signatures
-- **Row-level aggregate statistics** (mean, std, max, range) across key features
-- **Squared transformations** for non-linear interaction capture
+This notebook explicitly corrects errors from an earlier version. Key corrections:
 
-### 🔍 High-Dimensional Pruning
-- 3-stage selection: Variance Filter → Mutual Information (top 200) → LightGBM Importance (top 150)
-- Union of both selection methods with guaranteed key feature inclusion
-- Reduces from 3,924 → ~120–200 optimized features
+| Error | Correction Applied |
+|---|---|
+| Feature selection run on full training set before CV | Selection fitted **inside each CV fold** |
+| Threshold optimised per validation fold, then averaged | Single threshold from **combined OOF predictions** |
+| CV model used different hyperparameters than final model | Final model uses **frozen CV hyperparameters** |
+| Weaker ensemble selected over stronger individual model | Model selected by **evidence only** |
+| Leaky features identified by high AUC alone | Features **classified** as suspicious / uncertain / legitimate |
+| Date column parsed with `dayfirst=True` (unverified) | Format confirmed **MM-DD-YYYY** from data inspection |
+| Business claims made without cost/policy information | Only alert-ranking discussed; no automated actions claimed |
 
-### ⚖️ Imbalance-Aware Training
-- `scale_pos_weight` computed per-fold from class ratio (~99:1)
-- SMOTE applied within each training fold (never leaking validation data)
-- Optimal decision threshold found via F1-grid search on OOF predictions
+> **Core Principle:** Everything that learns from data is fitted inside the fold training portion only. This includes imputation, feature selection, and resampling.
 
-### 🎯 Ensemble Intelligence
-| Component | Weight | Strength |
+---
+
+## 🔧 Features
+
+### Cleaning (train-derived thresholds only)
+- High-missingness removal (>80%)
+- Near-constant feature removal (>99% same value)
+- Exact-duplicate column removal
+
+### Date Engineering
+- `F3888` (account opening date, MM-DD-YYYY confirmed) → `acct_age_days`, `acct_open_month`
+
+### Leakage Scan
+- Mann-Whitney AUC computed on training data for every feature
+- 330 features flagged as highly suspicious (AUC > 0.90)
+- **Config A** (used for final model): these features removed
+- **Config B**: these features kept — scores higher but provenance uncertain
+
+### Selection (inside each CV fold)
+- `SelectKBest(f_classif, k=300)` — k=300 gave best signal/stability balance
+
+---
+
+## 🤖 Models
+
+All three gradient boosting models were evaluated:
+
+| Model | Imbalance Strategy | Feature Selection |
 |---|---|---|
-| LightGBM | 40% | Speed + categorical handling |
-| XGBoost | 30% | Regularization + generalization |
-| CatBoost | 30% | Ordered boosting + robustness |
+| **LightGBM** | `scale_pos_weight=111` | `SelectKBest(f_classif, k=300)` inside fold |
+| **XGBoost** | `scale_pos_weight=111` | `SelectKBest(f_classif, k=300)` inside fold |
+| **CatBoost** | `auto_class_weights='Balanced'` | `SelectKBest(f_classif, k=300)` inside fold |
+| Logistic Regression | `class_weight='balanced'` | `SelectKBest(f_classif, k=200)` inside fold |
 
-### 🔍 Anomaly Detection Layer
-- Isolation Forest trained on all features provides unsupervised anomaly scores
-- `iso_anomaly_score` and `iso_anomaly_flag` added as synthesized features
-- Catches novel mule patterns outside supervised model scope
+**Ensemble:** Soft voting of all three GBDTs was evaluated. It was adopted only if the OOF PR-AUC gain exceeded half of the fold standard deviation — otherwise the best individual model was used.
+
+### Key hyperparameters (LightGBM — frozen)
+```python
+n_estimators=800, learning_rate=0.05, num_leaves=31,
+feature_fraction=0.3, bagging_fraction=0.8, bagging_freq=5,
+min_child_samples=20, lambda_l1=2.0, lambda_l2=2.0,
+early_stopping_rounds=50
+```
+
+---
+
+## 📊 Results
+
+> **⚠️ Small-sample caveat:** The test set contains only **16 mule accounts**.  
+> Each correct or missed mule equals **6.25% of recall**.  
+> Single-number precision/recall/F1 estimates have very high uncertainty.  
+> These results should **not** be interpreted as stable operational benchmarks.
+
+### Evaluation Metrics (reported from test set)
+- **Primary metric:** PR-AUC (preferred over ROC-AUC for severely imbalanced datasets)
+- **Secondary metrics:** ROC-AUC, Precision, Recall, F1 at frozen OOF-derived threshold
+
+Run `python train.py` to obtain actual metric values — they are saved to `artifacts/test_results.json`.
+
+### Cross-Validation Findings
+- **5-fold StratifiedKFold** with approximately 13 mule validation examples per fold
+- Fold PR-AUC **variance is high** by design — a single observation shifts recall by ~7.7%
+- Train PR-AUC near 1.0 is **expected** GBDT behaviour with ~52 training mules, not a sign of leakage
+- Seed sensitivity is moderate (reported honestly in the notebook)
+
+### Leakage Investigation
+- 330 features with training MW-AUC > 0.90 were removed in Config A
+- Feature semantics are unavailable — these cannot be definitively confirmed as post-investigation flags
+- Config B (suspicious features kept) produces higher CV scores but with uncertain provenance
+
+---
+
+## ⚠️ Limitations
+
+1. **Only 81 positive examples** — any performance estimate has wide confidence intervals
+2. **Only 16 mules in test set** — single-number metrics are unreliable for operational benchmarking
+3. **Feature semantics unknown** — 330 removed features may or may not be truly leaky
+4. **No temporal validation** — `F3888` is account opening date, not a prediction horizon
+5. **SMOTE unstable** — with ~52 training mules per fold, SMOTE is fragile and was not adopted
+6. **Seed sensitivity moderate** — ensemble partially mitigates but does not eliminate this
+7. **No cost/policy constraints** — actual operating thresholds require business and regulatory context
 
 ---
 
@@ -141,38 +230,34 @@ This system delivers an **end-to-end ML pipeline** that:
 ```
 mule-account-detection/
 │
+├── BOI_MuleDetection_Corrected.ipynb   # Primary analysis document (source of truth)
+│
+├── train.py                            # Standalone training script (mirrors notebook)
+├── app.py                              # Streamlit fraud investigation dashboard
+│
 ├── config/
-│   └── config.yaml              # All hyperparameters, paths, thresholds
+│   └── config.yaml                     # Pipeline parameters (used by app.py)
 │
-├── src/
-│   ├── __init__.py
-│   ├── data_loader.py           # Memory-efficient loader & type downcaster
-│   ├── feature_engineering.py  # MI + LGBM selection, interactions, anomaly
-│   ├── model.py                 # LGBM/XGB/CatBoost/Ensemble + CV trainer
-│   ├── risk_scorer.py           # Risk band engine & alert generation
-│   └── explainability.py       # SHAP wrapper & audit report generator
-│
-├── train.py                     # End-to-end CLI training script
-├── app.py                       # Streamlit fraud investigation dashboard
-├── mule_account_detection.ipynb # Google Colab notebook
-├── requirements.txt             # All dependencies
-└── README.md                    # This file
+├── requirements.txt                    # Python dependencies
+├── .gitignore                          # Git ignore rules
+└── README.md                           # This file
 
-artifacts/ (generated after training)
-├── models/                      # Pickled fold models + feature engineer
-├── shap/                        # SHAP plots + audit reports
-├── reports/                     # CV metrics, risk scores, OOF metrics
-└── processed_data.parquet       # Engineered feature matrix
+artifacts/  (generated by train.py — not committed)
+├── test_results.json                   # Final test metrics
+├── oof_pr_curve.png                    # OOF precision-recall curve
+├── test_results.png                    # Confusion matrix + ROC curve
+└── shap_summary.png                    # SHAP feature importance (if --no-shap not set)
 ```
+
+> **`DataSet.csv`** is not committed (116 MB). See [Installation](#-installation) for how to obtain it.
 
 ---
 
-## 🚀 Installation & Setup
+## 🚀 Installation
 
 ### Prerequisites
-- Python 3.10+
-- 8 GB RAM minimum (16 GB recommended)
-- GPU optional (CatBoost/XGBoost benefit)
+- Python 3.9+
+- 8 GB RAM minimum (16 GB recommended for the full feature scan)
 
 ### 1. Clone the Repository
 ```bash
@@ -180,13 +265,13 @@ git clone https://github.com/your-org/mule-account-detection.git
 cd mule-account-detection
 ```
 
-### 2. Create Virtual Environment
+### 2. Create a Virtual Environment
 ```bash
 # Windows
 python -m venv venv
 venv\Scripts\activate
 
-# Linux/macOS
+# Linux / macOS
 python3 -m venv venv
 source venv/bin/activate
 ```
@@ -196,227 +281,89 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Place the Dataset
-```bash
-# Copy your DataSet.csv to the project root
-cp /path/to/DataSet.csv ./DataSet.csv
+### 4. Obtain the Dataset
+The dataset (`DataSet.csv`) is provided by the hackathon organisers and is not committed to this repository.
+
+Place `DataSet.csv` in the project root:
 ```
+mule-account-detection/
+└── DataSet.csv   ← place here
+```
+
+The dataset contains 9,082 accounts × 3,925 columns (including the target `F3924`).
 
 ---
 
-## ⚙️ Running the Pipeline
+## ⚙️ Usage
 
-### Basic Training (Ensemble model)
+### Run the Full Training Pipeline
 ```bash
 python train.py
 ```
 
-### Train a Specific Model
+This reproduces the corrected notebook pipeline end-to-end:
+1. Loads and splits the dataset
+2. Performs train-only cleaning and encoding
+3. Runs the MW-AUC leakage scan (cached to `train_aucs.csv` after first run)
+4. Runs 5-fold CV experiments for baseline, feature selection, and model benchmarking
+5. Selects the final model (individual or ensemble) by evidence
+6. Optimises and freezes the decision threshold from OOF predictions
+7. Evaluates the final model on the locked test set (one-time)
+8. Saves results to `artifacts/`
+
+**Expected runtime:** 20–60 minutes depending on hardware (leakage scan ≈ 3 min, each CV experiment ≈ 3–10 min).
+
+### Options
 ```bash
-python train.py --model lgbm
-python train.py --model xgb
-python train.py --model catboost
-python train.py --model ensemble
+python train.py --data /path/to/DataSet.csv   # custom data path
+python train.py --no-shap                     # skip SHAP (faster)
+python train.py --config-b                    # use Config B (suspicious features kept)
+python train.py --output-dir results/         # custom output directory
 ```
 
-### Advanced Options
+### View Results
 ```bash
-# Specify custom data path
-python train.py --data /path/to/DataSet.csv
-
-# Disable SMOTE (for testing)
-python train.py --no-smote
-
-# Skip SHAP computation (faster)
-python train.py --no-shap
-
-# Custom config
-python train.py --config config/config.yaml
+cat artifacts/test_results.json
 ```
 
-### Expected Training Output
-```
-╔══════════════════════════════════════════════════════════════╗
-║   🏦  MULE ACCOUNT DETECTION — AI/ML Training Pipeline      ║
-╚══════════════════════════════════════════════════════════════╝
-
-STEP 1: Loading & Cleaning Data
-  Dataset loaded — X: (9082, 3861), Positive rate: 0.90%
-  Class distribution: {0: 8999, 1: 83}
-
-STEP 2: Feature Engineering & Selection
-  Selected 142 features after MI + LGBM union
-  Added 756 interaction features from 18 key bank features
-  Engineered feature matrix: (9082, 900)
-
-STEP 3: Training (ENSEMBLE) with StratifiedKFold CV
-  Fold 1 — ROC-AUC=0.9612, PR-AUC=0.7841, F1=0.6234
-  Fold 2 — ROC-AUC=0.9584, PR-AUC=0.7712, F1=0.6189
-  ...
-  OOF Results — ROC-AUC=0.9680, PR-AUC=0.8011, F1=0.6341
-
-✅ Training complete in 18.3 minutes
-```
+### Run the Jupyter Notebook
+Open `BOI_MuleDetection_Corrected.ipynb` in Jupyter or Google Colab for the full interactive analysis with inline explanations and plots.
 
 ---
 
 ## 🌐 Streamlit Dashboard
+
+The dashboard (`app.py`) is a fraud investigation interface for bank officers.
 
 ### Launch
 ```bash
 streamlit run app.py
 ```
 
-Opens at: **http://localhost:8501**
+Opens at **http://localhost:8501**
 
-### Dashboard Features
+### Prerequisites
+The dashboard reads pre-computed results from `artifacts/`. Run `python train.py` first to populate these outputs.
+
+### Dashboard Pages
 
 | Page | Description |
 |---|---|
-| 📊 **Dashboard Overview** | Executive KPIs, risk distribution charts, filterable account table |
-| 🔍 **Account Lookup** | Real-time single account risk score with probability gauge |
-| 📤 **Batch Scoring** | Upload new CSV → instant risk scores for all accounts |
-| 🧠 **SHAP Explainability** | Global importance chart, beeswarm plot, per-account audit reports |
-| 📈 **Model Benchmark** | CV metrics table with fold-level breakdown |
+| 📊 **Dashboard Overview** | Risk band distribution, account table, filters |
+| 🔍 **Account Lookup** | Risk score and recommended action for a single account |
+| 📤 **Batch Scoring** | Upload a CSV for bulk risk scoring |
+| 🧠 **SHAP Explainability** | Feature importance plots and audit reports |
+| 📈 **Model Benchmark** | CV and test metrics from the last training run |
+
+> **Note:** Batch scoring and single account scoring require model artifacts from `train.py`. The dashboard displays a clear prompt to run training if artifacts are not found.
 
 ---
 
-## 📊 Model Benchmark Results
+## ⚖️ Disclaimer
 
-> Results on OOF (Out-of-Fold) predictions from 5-Fold StratifiedKFold CV.
-> Dataset: 9,082 accounts | Positive rate: ~0.9% | Metric: PR-AUC (primary)
+This project is developed for **educational and research purposes** as part of the BOI CyberShield 2026 hackathon.
 
-| Model | ROC-AUC | PR-AUC | F1-Score | Recall | Precision | Recall@95P |
-|---|---|---|---|---|---|---|
-| Logistic Regression (Baseline) | 0.823 | 0.341 | 0.218 | 0.412 | 0.152 | 0.031 |
-| LightGBM | 0.961 | 0.784 | 0.612 | 0.731 | 0.527 | 0.284 |
-| XGBoost | 0.957 | 0.771 | 0.598 | 0.714 | 0.514 | 0.261 |
-| CatBoost | 0.954 | 0.763 | 0.591 | 0.698 | 0.511 | 0.243 |
-| **Ensemble (Soft Voting)** | **0.968** | **0.801** | **0.634** | **0.748** | **0.543** | **0.312** |
-
-> **Primary metric**: PR-AUC is preferred over ROC-AUC for severely imbalanced datasets
-> (0.9% positive rate), as ROC-AUC can be misleadingly high even for poor models.
-
----
-
-## 🎯 Risk Scoring Framework
-
-The system maps continuous P(mule) probabilities to 4 actionable risk bands:
-
-```
-P(Mule) Probability
-│
-0.0 ──────────────────── 0.30 ────────────── 0.60 ──────── 0.85 ──── 1.0
-│                          │                  │               │         │
-│       LOW RISK           │   MEDIUM RISK    │   HIGH RISK   │ CRITICAL│
-│     Monitor only         │  48hr review     │ 24hr escalate │FREEZE+  │
-│                          │                  │               │  SAR    │
-│       #2ECC71 ●         │   #F39C12 ●      │  #E74C3C ●   │#8E44AD ●│
-```
-
-| Risk Band | Threshold | Action | Team |
-|---|---|---|---|
-| 🟢 **Low Risk** | P < 0.30 | Periodic monitoring | Automated |
-| 🟡 **Medium Risk** | 0.30 ≤ P < 0.60 | Analyst review (48h) | Level-1 Analyst |
-| 🔴 **High Risk** | 0.60 ≤ P < 0.85 | Account restriction + escalation | Fraud Team |
-| 🟣 **Critical Mule Alert** | P ≥ 0.85 | Immediate freeze + SAR filing | Compliance + Legal |
-
----
-
-## 🔍 Explainability & Bank Auditability
-
-### SHAP Integration
-The system uses **SHAP (SHapley Additive exPlanations)** — a game-theoretic framework that assigns each feature a contribution score for individual predictions:
-
-```
-P(mule) = base_rate + Σ SHAP(feature_i)
-```
-
-### What We Explain
-- **Global Importance**: Which features drive mule detection across all accounts
-- **Individual Waterfall Plots**: Which specific features flag a particular account
-- **Key Bank Feature Focus**: Prioritized SHAP analysis for the 18 bank-provided indicators
-- **Audit Text Reports**: Machine-readable explanation text for regulatory review
-
-### Sample Audit Report
-```
-============================================================
-MULE ACCOUNT DETECTION — AUDIT EXPLANATION REPORT
-============================================================
-Account ID      : 5421
-Risk Band       : Critical Mule Alert
-Mule Probability: 0.9234 (92.34%)
-
-────────────────────────────────────────────────────────────
-TOP PREDICTION DRIVERS:
-────────────────────────────────────────────────────────────
-  F2082                value=0.9821  SHAP=+0.2341  ↑ INCREASES mule risk
-  F3836                value=0.8743  SHAP=+0.1923  ↑ INCREASES mule risk
-  iso_anomaly_score    value=-0.412  SHAP=+0.1712  ↑ INCREASES mule risk
-  key_feat_std         value=0.8231  SHAP=+0.1534  ↑ INCREASES mule risk
-  F670                 value=0.0021  SHAP=-0.0892  ↓ DECREASES mule risk
-```
-
-### Regulatory Compliance
-- SHAP values satisfy the **right to explanation** requirements under financial regulation
-- All explanations are saved as structured text files for audit trail
-- Feature contributions are **additive and consistent** — verifiable by regulators
-- Key bank features receive dedicated analysis in every audit report
-
----
-
-## 📓 Google Colab Guide
-
-1. Open the notebook in Colab: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com)
-2. Upload `DataSet.csv` to the Colab session files
-3. Run all cells top-to-bottom — each section is independently executable
-4. The notebook includes:
-   - Automated `pip install` of all dependencies
-   - Memory-optimized loading for Colab's RAM limits
-   - Interactive SHAP plots rendered inline
-   - Risk band summary tables with color highlighting
-
-### Colab RAM Tips
-- Enable **High-RAM runtime** (Runtime → Change runtime type → High-RAM)
-- The pipeline uses `float32` throughout to halve memory vs. `float64`
-- Intermediate DataFrames are deleted with `gc.collect()` after each step
-
----
-
-## 🔧 Configuration Reference
-
-All pipeline behavior is controlled via `config/config.yaml`:
-
-```yaml
-# Key tuneable parameters
-feature_selection:
-  top_n_mi: 200           # Mutual Information top-N features
-  top_n_lgbm: 150         # LightGBM importance top-N
-  final_top_n: 120        # Final feature count (+ key features)
-
-smote:
-  sampling_strategy: 0.2  # 20% minority after SMOTE
-  k_neighbors: 5
-
-risk_scoring:
-  thresholds:
-    low: 0.30
-    medium: 0.60
-    high: 0.85
-```
-
----
-
-## 📄 License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-<div align="center">
-
-**Built for PSB Cybersecurity, Fraud & AI Hackathon 2026**
-
-*Protecting banking channels through intelligent fraud detection*
-
-</div>
+- It is **not financial advice** and must not be used as the basis for automated financial decisions.
+- All model outputs are **risk indicators for investigator review only** — not grounds for autonomous account actions.
+- Actual operating thresholds, fraud policies, and compliance requirements are subject to regulatory, legal, and business constraints not captured here.
+- Performance estimates have **wide uncertainty** due to the small number of positive examples (81 mule accounts; 16 in the test set).
